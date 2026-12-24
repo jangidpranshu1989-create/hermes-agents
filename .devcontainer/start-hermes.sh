@@ -77,7 +77,7 @@ docker restart hermes
 echo "Hermes Webapp: $PUBLIC_URL"
 # Phone browsers and the Hermes Mobile app cannot pass GitHub's private-port
 # sign-in, so publish the port; Hermes' own sign-in still protects it.
-for i in $(seq 1 30); do gh codespace ports visibility 9120:public -c "$CODESPACE_NAME" && break; sleep 10; done
+gh codespace ports visibility 9120:public -c "$CODESPACE_NAME" >/dev/null 2>&1 || true
 
 sleep 60; report done-1
 sleep 240; report done-2

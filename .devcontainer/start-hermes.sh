@@ -10,7 +10,7 @@ report() {
   {
     echo "stage: ${1:-}"
     echo "time: $(date -u +%FT%TZ)"
-    echo "url: $PUBLIC_URL"
+    echo "url: ${PUBLIC_URL:-}"
     echo "container: $(docker ps -a --filter name=hermes --format '{{.Status}}')"
     echo "webapp_http_local: $(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:9120/ || true)"
     echo "--- start log ---"; tail -n 40 /tmp/hermes-start.log 2>/dev/null

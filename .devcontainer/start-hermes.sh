@@ -9,6 +9,10 @@ mkdir -p "$DATA"
 
 for i in $(seq 1 60); do docker info >/dev/null 2>&1 && break; sleep 2; done
 
+if [ -n "${HERMES_PASSWORD:-}" ]; then
+  umask 077
+  printf 'HERMES_USER=admin\nHERMES_PASSWORD=%s\nHERMES_SECRET=%s\n' "$HERMES_PASSWORD" "${HERMES_SECRET:-$(openssl rand -base64 32)}" > "$PASSFILE"
+fi
 if [ ! -f "$PASSFILE" ]; then
   umask 077
   printf 'HERMES_USER=admin\nHERMES_PASSWORD=%s\nHERMES_SECRET=%s\n' \
@@ -41,3 +45,24 @@ h config set webapp.port 9120
 h config set webapp.public_url "$PUBLIC_URL"
 docker restart hermes
 echo "Hermes Webapp: $PUBLIC_URL"
+
+# Report non-secret health info to the codespace-status branch so the
+# deployment can be checked without opening the Codespace.
+report() {
+  dir=$(mktemp -d)
+  {
+    echo "time: $(date -u +%FT%TZ)"
+    echo "url: $PUBLIC_URL"
+    echo "container: $(docker ps -a --filter name=hermes --format '{{.Status}}')"
+    echo "webapp_http_local: $(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:9120/ || true)"
+    echo "--- start log ---"; tail -n 30 /tmp/hermes-start.log
+    echo "--- container log ---"; docker logs --tail 60 hermes 2>&1
+    echo "--- webapp status ---"; docker exec hermes hermes webapp --status 2>&1 | tail -n 20
+  } | grep -viE 'password|secret|token=|api_key|apikey|sk-' > "$dir/status.txt"
+  ( cd "$dir" && git init -q && git checkout -q -b codespace-status && git add status.txt && \
+    git -c user.name=hermes-codespace -c user.email=hermes@codespace.local commit -qm status && \
+    git push -qf "$(git -C /workspaces/hermes-agents remote get-url origin)" codespace-status ) || true
+  rm -rf "$dir"
+}
+sleep 60; report
+sleep 240; report

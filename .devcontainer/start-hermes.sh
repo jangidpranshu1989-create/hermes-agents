@@ -51,6 +51,7 @@ run() {
     -e HERMES_DASHBOARD_BASIC_AUTH_USERNAME="$HERMES_USER" \
     -e HERMES_DASHBOARD_BASIC_AUTH_PASSWORD="$HERMES_PASSWORD" \
     -e HERMES_DASHBOARD_BASIC_AUTH_SECRET="$HERMES_SECRET" \
+    ${GROQ_API_KEY:+-e GROQ_API_KEY="$GROQ_API_KEY"} \
     "$IMAGE" gateway run
 }
 
@@ -65,8 +66,18 @@ h config set webapp.enabled true
 h config set webapp.host 127.0.0.1
 h config set webapp.port 9120
 h config set webapp.public_url "$PUBLIC_URL"
+# Groq (OpenAI-compatible) as the default model provider when a key is present.
+h config set providers.groq.api https://api.groq.com/openai/v1
+h config set providers.groq.key_env GROQ_API_KEY
+if [ -n "${GROQ_API_KEY:-}" ]; then
+  h config set model.provider custom:groq
+  h config set model.default "${GROQ_MODEL:-openai/gpt-oss-120b}"
+fi
 docker restart hermes
 echo "Hermes Webapp: $PUBLIC_URL"
+# Phone browsers and the Hermes Mobile app cannot pass GitHub's private-port
+# sign-in, so publish the port; Hermes' own sign-in still protects it.
+for i in $(seq 1 30); do gh codespace ports visibility 9120:public -c "$CODESPACE_NAME" && break; sleep 10; done
 
 sleep 60; report done-1
 sleep 240; report done-2

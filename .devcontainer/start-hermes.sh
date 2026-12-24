@@ -42,6 +42,16 @@ fi
 . "$PASSFILE"
 
 PUBLIC_URL="https://${CODESPACE_NAME}-9120.${GITHUB_CODESPACES_PORT_FORWARDING_DOMAIN:-app.github.dev}"
+# Some ISPs reset connections to *.app.github.dev, so also publish the Webapp
+# through a Cloudflare quick tunnel and use that as the public URL.
+docker rm -f hermes-tunnel >/dev/null 2>&1 || true
+docker run -d --name hermes-tunnel --restart unless-stopped --network host \
+  cloudflare/cloudflared:latest tunnel --no-autoupdate --url http://127.0.0.1:9120 >/dev/null
+for i in $(seq 1 60); do
+  CF_URL=$(docker logs hermes-tunnel 2>&1 | grep -oE 'https://[a-z0-9-]+\.trycloudflare\.com' | head -1)
+  [ -n "$CF_URL" ] && break; sleep 2
+done
+if [ -n "${CF_URL:-}" ]; then PUBLIC_URL="$CF_URL"; echo "$CF_URL" > "$HOME/hermes-url.txt"; fi
 
 run() {
   docker rm -f hermes >/dev/null 2>&1 || true

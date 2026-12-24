@@ -4,10 +4,19 @@
   "features": {
     "ghcr.io/devcontainers/features/docker-in-docker:2": {}
   },
-  "hostRequirements": { "cpus": 2, "memory": "8gb" },
-  "forwardPorts": [9120],
-  "portsAttributes": {
-    "9120": { "label": "Hermes Webapp", "onAutoForward": "silent", "protocol": "http" }
+  "hostRequirements": {
+    "cpus": 2,
+    "memory": "8gb"
   },
-  "postStartCommand": "nohup bash .devcontainer/start-hermes.sh > /tmp/hermes-start.log 2>&1 &"
+  "forwardPorts": [
+    9120
+  ],
+  "portsAttributes": {
+    "9120": {
+      "label": "Hermes Webapp",
+      "onAutoForward": "silent",
+      "protocol": "http"
+    }
+  },
+  "postStartCommand": "bash .devcontainer/start-hermes.sh"
 }

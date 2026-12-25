@@ -33,6 +33,9 @@ cfg() { guest /opt/hermes/.venv/bin/hermes config set "$@" >/dev/null 2>&1 || lo
 
 [ -f "$DATA/config.yaml" ] || cp "$R/rootfs/opt/hermes/cli-config.yaml.example" "$DATA/config.yaml"
 cfg webapp.enabled true
+# The Webapp's own sign-in (stored in the data folder), from HERMES_USERNAME / HERMES_PASSWORD.
+printf '%s\n' "$PASS" | guest /opt/hermes/.venv/bin/hermes webapp password --username "$USER_NAME" --password-stdin >/dev/null 2>&1 \
+  && log "Webapp sign-in set for user $USER_NAME" || log "setting the Webapp password failed"
 cfg webapp.host 0.0.0.0
 cfg webapp.port "$PORT"
 [ -n "${ALTARE_URL:-}" ] && cfg webapp.public_url "$ALTARE_URL"

@@ -1,0 +1,109 @@
+stage: done-2
+time: 2026-12-25T04:07:11Z
+url: https://refugees-bucks-men-lodging.trycloudflare.com
+container: Up 5 minutes
+Up 9 minutes
+webapp_http_local: 302
+--- start log ---
+f580e5fb8942: Pull complete
+2cda03508bc8: Pull complete
+068f493472c9: Pull complete
+0194869310f7: Pull complete
+1c4fac34bd56: Pull complete
+ad05e8414beb: Pull complete
+2ab04ea651d5: Pull complete
+aeb4b5c9ff00: Pull complete
+29175b1243e3: Pull complete
+a9b3defb1760: Pull complete
+6bffda022b57: Pull complete
+d27e9d94d77c: Pull complete
+aabad75384ca: Pull complete
+35f751b30b6e: Pull complete
+e125bcd2ddb5: Pull complete
+5e80ccc971b8: Pull complete
+5cd91a7eca36: Pull complete
+12d04ae7e2cb: Pull complete
+79a5a95ffb10: Pull complete
+c473ae651a98: Pull complete
+c62889b42ca7: Pull complete
+720f9ef7d96e: Pull complete
+eb2eabdcb41e: Pull complete
+6a264f009ac0: Pull complete
+db77f56f6379: Pull complete
+393995e0bdae: Pull complete
+747c4323ea40: Pull complete
+d09e6640999f: Pull complete
+Digest: sha256:ddd4943cdf27b97202d3d045490bc4413cddfffd7d91ba7b04f06964b977ec6f
+Status: Downloaded newer image for nousresearch/hermes-agent:latest
+docker.io/nousresearch/hermes-agent:latest
+f9914fd99c6aef74af1d27a16382b46cf47cbe9841ba43f52624a0c9780c0361
+✓ Set webapp.enabled = True in /opt/data/config.yaml
+✓ Set webapp.host = 127.0.0.1 in /opt/data/config.yaml
+✓ Set webapp.port = 9120 in /opt/data/config.yaml
+✓ Set webapp.public_url = https://refugees-bucks-men-lodging.trycloudflare.com in /opt/data/config.yaml
+✓ Set providers.groq.api = https://api.groq.com/openai/v1 in /opt/data/config.yaml
+hermes
+Hermes Webapp: https://refugees-bucks-men-lodging.trycloudflare.com
+--- container log ---
+s6-rc: info: service legacy-services: stopping
+s6-rc: info: service legacy-services successfully stopped
+s6-rc: info: service profile-gateways: stopping
+s6-rc: info: service main-hermes: stopping
+s6-rc: info: service dashboard: stopping
+s6-rc: info: service dashboard successfully stopped
+s6-rc: info: service main-hermes successfully stopped
+2026-12-25 04:01:51,537 WARNING gateway.run: Shutdown context: signal=SIGTERM under_systemd=no supervisor=none parent_pid=228 parent_name=s6-supervise loadavg_1m=5.69
+2026-12-25 04:01:52,243 WARNING hermes_state: state.db connection for /opt/data/state.db was closed while a read was still in flight — reopening (teardown/worker race, #94736)
+s6-rc: info: service profile-gateways successfully stopped
+s6-rc: info: service legacy-cont-init: stopping
+s6-rc: info: service legacy-cont-init successfully stopped
+s6-rc: info: service fix-attrs: stopping
+s6-rc: info: service fix-attrs successfully stopped
+s6-rc: warning: service s6rc-oneshot-runner is marked as essential, not stopping it
+/package/admin/s6-overlay/libexec/preinit: info: container permissions: uid=0 (root), euid=0, gid=0 (root), egid=0
+/package/admin/s6-overlay/libexec/preinit: info: /run permissions: uid=0 (root), gid=0 (root), perms=oxorgxgruxuwur
+s6-rc: info: service s6rc-oneshot-runner: starting
+s6-rc: info: service s6rc-oneshot-runner successfully started
+s6-rc: info: service fix-attrs: starting
+s6-rc: info: service fix-attrs successfully started
+s6-rc: info: service legacy-cont-init: starting
+cont-init: info: running /etc/cont-init.d/01-hermes-setup
+[stage2] dependency environment: base
+[stage2] collected 0 unused dependency generations
+{"state": "nothing-pending", "pending_before": [], "installed": [], "owed": [], "elapsed_ms": 375}
+Syncing bundled skills into ~/.hermes/skills/ ...
+
+Done: 0 new, 0 updated, 43 unchanged. 43 total bundled.
+[stage2] Using pinned Chromium binary: /opt/hermes/tools/chromium-1254/chrome-linux64/chrome
+[stage2] Setup complete; starting user services
+cont-init: info: /etc/cont-init.d/01-hermes-setup exited 0
+cont-init: info: running /etc/cont-init.d/015-supervise-perms
+[supervise-perms] static s6-rc services: supervise/ readable/controllable by group hermes
+cont-init: info: /etc/cont-init.d/015-supervise-perms exited 0
+cont-init: info: running /etc/cont-init.d/02-reconcile-profiles
+reconcile: profile=default prior_state=running action=started
+cont-init: info: /etc/cont-init.d/02-reconcile-profiles exited 0
+s6-rc: info: service legacy-cont-init successfully started
+s6-rc: info: service profile-gateways: starting
+s6-rc: info: service main-hermes: starting
+s6-rc: info: service dashboard: starting
+s6-rc: info: service profile-gateways successfully started
+s6-rc: info: service main-hermes successfully started
+s6-rc: info: service dashboard successfully started
+s6-rc: info: service legacy-services: starting
+s6-rc: info: service legacy-services successfully started
+→ gateway is now running under s6 supervision (auto-restart on crash,
+  dashboard supervised alongside if HERMES_DASHBOARD is set).
+  This is the recommended setup for the s6 container image — the
+  gateway will keep running even if it crashes.
+  Use `--no-supervise` (or HERMES_GATEWAY_NO_SUPERVISE=1) to opt out
+  and get the pre-s6 foreground behavior instead.
+┌─────────────────────────────────────────────────────────┐
+│           ☤ Hermes Gateway Starting...                 │
+├─────────────────────────────────────────────────────────┤
+│  Messaging platforms + cron scheduler                    │
+│  Press Ctrl+C to stop                                   │
+└─────────────────────────────────────────────────────────┘
+
+--- webapp status ---
+Serving at http://127.0.0.1:9120

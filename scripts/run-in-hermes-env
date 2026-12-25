@@ -25,6 +25,14 @@ if [ "$#" -eq 0 ]; then
 fi
 
 _here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# Altare App Hosting: the app's start command runs the gateway through this script. The box
+# can't hold a native install, so hand over to the proot launcher (deploy/altare-box/).
+if [ "${ALTARE:-}" = 1 ] && [ -x "$(dirname "$_here")/deploy/altare-box/launch.sh" ] && \
+   [ -x "$(dirname "$_here")/.hermes-altare/bin/proot" ]; then
+    case " $* " in *"gateway run"*|*" gateway "*)
+        exec "$(dirname "$_here")/deploy/altare-box/launch.sh" ;;
+    esac
+fi
 # shellcheck source=scripts/_activation.sh
 . "$_here/_activation.sh"
 hermes_ensure_env "$(dirname "$_here")" || exit 1

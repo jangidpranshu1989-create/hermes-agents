@@ -4,6 +4,13 @@
 H=/home/container; [ -d "$H/.hermes-altare" ] || H="$(cd "$(dirname "$0")/../.." && pwd)"
 R="$H/.hermes-altare"; DATA="$H/hermes-data"
 PORT="${PORT:-${SERVER_PORT:-9120}}"
+# Paperclip (installed by install-paperclip.sh) shares the app: a small router takes the public
+# port and sends the Paperclip name to Paperclip and every other name to Hermes.
+P="$H/.paperclip-altare"; PC_DATA="$H/paperclip-data"
+PUBLIC_PORT="$PORT"; HERMES_HOST=0.0.0.0; WITH_PC=0
+if [ "${PAPERCLIP_ENABLED:-1}" != 0 ] && [ -x "$P/node/bin/node" ] && [ -x "$P/node/bin/paperclipai" ]; then
+  WITH_PC=1; HERMES_HOST=127.0.0.1; PORT="${HERMES_INTERNAL_PORT:-9121}"
+fi
 log() { echo "[hermes-altare] $(date -u +%H:%M:%S) $*"; }
 mkdir -p "$DATA/home" "$R/tmp" "$R/guest-tmp"
 
@@ -29,6 +36,9 @@ guest() {
       HERMES_DASHBOARD_BASIC_AUTH_SECRET="$SECRET" \
       "$@"
 }
+# Anything other than the gateway start runs the Hermes CLI in the image, e.g. `hermes chat -q hi`.
+case "${1:-gateway}" in gateway) ;; *) exec_cli=1 ;; esac
+if [ "${exec_cli:-0}" = 1 ]; then guest /opt/hermes/.venv/bin/hermes "$@"; exit $?; fi
 cfg() { guest /opt/hermes/.venv/bin/hermes config set "$@" >/dev/null 2>&1 || log "config set $1 failed"; }
 
 [ -f "$DATA/config.yaml" ] || cp "$R/rootfs/opt/hermes/cli-config.yaml.example" "$DATA/config.yaml"
@@ -36,7 +46,7 @@ cfg webapp.enabled true
 # The Webapp's own sign-in (stored in the data folder), from HERMES_USERNAME / HERMES_PASSWORD.
 printf '%s\n' "$PASS" | guest /opt/hermes/.venv/bin/hermes webapp password --username "$USER_NAME" --password-stdin >/dev/null 2>&1 \
   && log "Webapp sign-in set for user $USER_NAME" || log "setting the Webapp password failed"
-cfg webapp.host 0.0.0.0
+cfg webapp.host "$HERMES_HOST"
 cfg webapp.port "$PORT"
 [ -n "${ALTARE_URL:-}" ] && cfg webapp.public_url "$ALTARE_URL"
 if [ -n "${GROQ_API_KEY:-}" ]; then
@@ -48,12 +58,68 @@ fi
 [ -n "${HERMES_MODEL_PROVIDER:-}" ] && cfg model.provider "$HERMES_MODEL_PROVIDER"
 [ -n "${HERMES_MODEL:-}" ] && cfg model.default "$HERMES_MODEL"
 
+# Keeps one background service running: restarts it with a growing pause if it stops.
+keep() {
+  local name="$1"; shift; local d=2 t0
+  while :; do
+    t0=$(date +%s); log "starting $name"
+    "$@"; log "$name stopped (exit $?); restarting in ${d}s"
+    [ $(( $(date +%s) - t0 )) -gt 300 ] && d=2
+    sleep "$d"; d=$(( d < 60 ? d * 2 : 60 ))
+  done
+}
+SIDE=()
+if [ "$WITH_PC" = 1 ]; then
+  A_HOST="${ALTARE_URL#*://}"; A_HOST="${A_HOST%%/*}"
+  PC_DOMAIN="${PAPERCLIP_DOMAIN:-paperclip-${A_HOST}}"; PC_DOMAIN="${PC_DOMAIN#*://}"; PC_DOMAIN="${PC_DOMAIN%%/*}"
+  PC_URL="https://$PC_DOMAIN"
+  mkdir -p "$PC_DATA" "$P/tmp"
+  pc_env() {
+    env PATH="$P/node/bin:$PATH" HOME="$PC_DATA/home" TMPDIR="$P/tmp" PAPERCLIP_HOME="$PC_DATA" \
+      NODE_OPTIONS="--max-old-space-size=${PAPERCLIP_NODE_MB:-1536}" \
+      HOST=127.0.0.1 PORT="${PAPERCLIP_INTERNAL_PORT:-3100}" \
+      PAPERCLIP_DEPLOYMENT_MODE=authenticated PAPERCLIP_DEPLOYMENT_EXPOSURE=private \
+      PAPERCLIP_PUBLIC_URL="$PC_URL" PAPERCLIP_AUTH_BASE_URL_MODE=explicit \
+      PAPERCLIP_AUTH_PUBLIC_BASE_URL="$PC_URL" PAPERCLIP_ALLOWED_HOSTNAMES="$PC_DOMAIN" \
+      PAPERCLIP_TELEMETRY_DISABLED=1 "$@"
+  }
+  mkdir -p "$PC_DATA/home"
+  # First boot has no config: onboard writes it (login mode) and starts the server; later boots just run.
+  pc_start() {
+    if [ -f "$PC_DATA/instances/default/config.json" ]; then
+      pc_env "$P/node/bin/paperclipai" run -d "$PC_DATA"
+    else
+      pc_env "$P/node/bin/paperclipai" onboard --yes --no-install-service --bind lan -d "$PC_DATA"
+    fi
+  }
+  ( cd "$PC_DATA" && keep Paperclip pc_start ) &
+  SIDE+=($!)
+  ( keep router env PATH="$P/node/bin:$PATH" ROUTER_PORT="$PUBLIC_PORT" HERMES_INTERNAL_PORT="$PORT" \
+      PAPERCLIP_INTERNAL_PORT="${PAPERCLIP_INTERNAL_PORT:-3100}" PAPERCLIP_DOMAIN="$PC_DOMAIN" \
+      "$P/node/bin/node" "$H/deploy/altare-box/router.js" ) &
+  SIDE+=($!)
+  # First boot: no admin yet, so print a one-time sign-up link for you (shown in the app's console).
+  ( for _ in $(seq 1 120); do
+      curl -fs "http://127.0.0.1:${PAPERCLIP_INTERNAL_PORT:-3100}/api/health" >/dev/null 2>&1 && break; sleep 5
+    done
+    out=$(pc_env "$P/node/bin/paperclipai" auth bootstrap-ceo -d "$PC_DATA" --base-url "$PC_URL" --expires-hours 168 2>&1)
+    link=$(printf '%s' "$out" | grep -o "$PC_URL/invite/[A-Za-z0-9_]*" | head -1)
+    if [ -n "$link" ]; then
+      printf '%s\n' "$link" > "$PC_DATA/first-admin-invite.txt"
+      log "PAPERCLIP FIRST ADMIN LINK (open once, create your account): $link"
+    else
+      log "Paperclip admin already set up: $PC_URL"
+    fi ) &
+  SIDE+=($!)
+  log "Paperclip: $PC_URL  (add this name in the app's Network -> Domains as HTTPS)"
+fi
+
 CHILD=
-trap 'log "stopping"; [ -n "$CHILD" ] && kill -TERM "$CHILD" 2>/dev/null; wait "$CHILD" 2>/dev/null; exit 0' TERM INT
+trap 'log "stopping"; for p in "${SIDE[@]}"; do pkill -TERM -P "$p" 2>/dev/null; kill -TERM "$p" 2>/dev/null; done; pkill -f "paperclipai run" 2>/dev/null; [ -n "$CHILD" ] && kill -TERM "$CHILD" 2>/dev/null; wait "$CHILD" 2>/dev/null; exit 0' TERM INT
 delay=2
 while :; do
   rm -f "$DATA"/gateway.pid "$DATA"/gateway.lock "$DATA"/gateway.sock
-  log "starting Hermes (Webapp on port $PORT, ${ALTARE_URL:-no public URL})"
+  log "starting Hermes (Webapp on $HERMES_HOST:$PORT, ${ALTARE_URL:-no public URL})"
   started=$(date +%s)
   guest /opt/hermes/.venv/bin/hermes gateway run --no-supervise &
   CHILD=$!

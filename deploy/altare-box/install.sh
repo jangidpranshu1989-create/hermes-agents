@@ -27,4 +27,7 @@ grep -q "^[^:]*:[^:]*:$G:" "$R/rootfs/etc/group" || echo "altare:x:$G:" >> "$R/r
 # put the launcher there.
 V="$H/.venv/bin"; mkdir -p "$V"
 install -m 0755 "$H/deploy/altare-box/launch.sh" "$V/hermes"
+# Paperclip runs next to Hermes in the same app (see README). A failed Paperclip install
+# never blocks Hermes.
+bash "$H/deploy/altare-box/install-paperclip.sh" || log "Paperclip install failed; Hermes still starts"
 log "ready; start command 'hermes gateway' now runs deploy/altare-box/launch.sh"

@@ -37,12 +37,18 @@ if [ "$(node -p "try{require('$PK/package.json').version}catch(e){''}" 2>/dev/nu
     find "$PK/node_modules" -mindepth 1 -maxdepth 2 -type d -empty -delete
     (cd "$PK" && npm install --omit=dev --ignore-scripts --no-fund --no-audit --no-save --loglevel=error)
   fi
-  for pkg in esbuild protobufjs opencode-ai "@embedded-postgres/linux-$A" @paperclipai/server; do
-    (cd "$PK" && npm rebuild "$pkg" --foreground-scripts --loglevel=error >/dev/null 2>&1) \
-      || log "warning: setup script for $pkg failed"
-  done
   [ -x "$P/node/bin/paperclipai" ] || { log "paperclipai command missing after install"; exit 1; }
   npm cache clean --force >/dev/null 2>&1 || true
+fi
+# Run only the setup scripts Paperclip needs (embedded Postgres links its libraries here).
+# Altare runs the install with npm_config_ignore_scripts=true, so turn scripts back on for this.
+# A marker makes it run once per version, also for installs made before this step existed.
+if [ ! -f "$P/.scripts-$VER" ]; then
+  for pkg in esbuild protobufjs opencode-ai "@embedded-postgres/linux-$A" @paperclipai/server; do
+    (cd "$PK" && npm_config_ignore_scripts=false npm rebuild "$pkg" --ignore-scripts=false --foreground-scripts --loglevel=error >/dev/null 2>&1) \
+      || log "warning: setup script for $pkg failed"
+  done
+  touch "$P/.scripts-$VER"
 fi
 rm -rf "$P/tmp"/* 2>/dev/null || true
 log "ready: Paperclip $(paperclipai --version 2>/dev/null || echo '?'), Node $(node -v)"

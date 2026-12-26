@@ -88,18 +88,25 @@ if [ "$WITH_PC" = 1 ]; then
   # A Paperclip crash can leave its embedded PostgreSQL running, and the next start then refuses
   # to reuse it. Stop the leftover database first (fast shutdown keeps data safe).
   pc_db_stop() {
-    local f="$PC_DATA/instances/default/db/postmaster.pid" pid
-    [ -f "$f" ] || return 0
-    pid=$(head -1 "$f" 2>/dev/null | tr -dc 0-9)
+    local f="$PC_DATA/instances/default/db/postmaster.pid" pid l
     # alive = running and not a zombie (the box's PID 1 may never reap a dead postgres)
-    alive() { [ -n "$pid" ] && [ -r "/proc/$pid/stat" ] && ! awk '{exit ($3=="Z"||$3=="X")?0:1}' "/proc/$pid/stat" 2>/dev/null; }
-    if alive; then
-      log "stopping leftover Paperclip database (pid $pid)"
-      kill -INT "$pid" 2>/dev/null
-      for _ in $(seq 1 30); do alive || break; sleep 1; done
-      alive && kill -KILL "$pid" 2>/dev/null && sleep 1
+    alive() { [ -n "$1" ] && [ -r "/proc/$1/stat" ] && ! awk '{exit ($3=="Z"||$3=="X")?0:1}' "/proc/$1/stat" 2>/dev/null; }
+    if [ -f "$f" ]; then
+      pid=$(head -1 "$f" 2>/dev/null | tr -dc 0-9)
+      if alive "$pid"; then
+        log "stopping leftover Paperclip database (pid $pid)"
+        kill -INT "$pid" 2>/dev/null
+        for _ in $(seq 1 30); do alive "$pid" || break; sleep 1; done
+        alive "$pid" && kill -KILL "$pid" 2>/dev/null && sleep 1
+      fi
+      alive "$pid" || rm -f "$f"
     fi
-    if ! alive; then rm -f "$f"; fi
+    # Socket lock files left in /tmp by a database that is gone block the next start.
+    for l in /tmp/.s.PGSQL.*.lock; do
+      [ -f "$l" ] || continue
+      pid=$(head -1 "$l" 2>/dev/null | tr -dc 0-9)
+      alive "$pid" || { rm -f "$l" "${l%.lock}"; log "removed stale database socket lock $l"; }
+    done
     return 0
   }
   pc_start() {

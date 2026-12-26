@@ -85,7 +85,22 @@ if [ "$WITH_PC" = 1 ]; then
   }
   mkdir -p "$PC_DATA/home"
   # First boot has no config: onboard writes it (login mode) and starts the server; later boots just run.
+  # A Paperclip crash can leave its embedded PostgreSQL running, and the next start then refuses
+  # to reuse it. Stop the leftover database first (fast shutdown keeps data safe).
+  pc_db_stop() {
+    local f="$PC_DATA/instances/default/db/postmaster.pid" pid
+    [ -f "$f" ] || return 0
+    pid=$(head -1 "$f" 2>/dev/null | tr -dc 0-9)
+    if [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null; then
+      log "stopping leftover Paperclip database (pid $pid)"
+      kill -INT "$pid" 2>/dev/null
+      for _ in $(seq 1 30); do kill -0 "$pid" 2>/dev/null || break; sleep 1; done
+      kill -0 "$pid" 2>/dev/null && kill -KILL "$pid" 2>/dev/null && sleep 1
+    fi
+    return 0
+  }
   pc_start() {
+    pc_db_stop
     if [ -f "$PC_DATA/instances/default/config.json" ]; then
       pc_env "$P/node/bin/paperclipai" run -d "$PC_DATA"
     else

@@ -91,12 +91,15 @@ if [ "$WITH_PC" = 1 ]; then
     local f="$PC_DATA/instances/default/db/postmaster.pid" pid
     [ -f "$f" ] || return 0
     pid=$(head -1 "$f" 2>/dev/null | tr -dc 0-9)
-    if [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null; then
+    # alive = running and not a zombie (the box's PID 1 may never reap a dead postgres)
+    alive() { [ -n "$pid" ] && [ -r "/proc/$pid/stat" ] && ! awk '{exit ($3=="Z"||$3=="X")?0:1}' "/proc/$pid/stat" 2>/dev/null; }
+    if alive; then
       log "stopping leftover Paperclip database (pid $pid)"
       kill -INT "$pid" 2>/dev/null
-      for _ in $(seq 1 30); do kill -0 "$pid" 2>/dev/null || break; sleep 1; done
-      kill -0 "$pid" 2>/dev/null && kill -KILL "$pid" 2>/dev/null && sleep 1
+      for _ in $(seq 1 30); do alive || break; sleep 1; done
+      alive && kill -KILL "$pid" 2>/dev/null && sleep 1
     fi
+    if ! alive; then rm -f "$f"; fi
     return 0
   }
   pc_start() {

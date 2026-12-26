@@ -15,10 +15,14 @@ export TMPDIR="$P/tmp" npm_config_cache="$P/npm-cache"
 case "$(uname -m)" in x86_64) A=x64;; aarch64|arm64) A=arm64;; *) log "unsupported CPU $(uname -m)"; exit 1;; esac
 if ! "$P/node/bin/node" -v 2>/dev/null | grep -q '^v24'; then
   log "downloading Node.js 24"
-  F=$(curl -fsSL --retry 5 https://nodejs.org/dist/latest-v24.x/SHASUMS256.txt | grep -o "node-v24[^ ]*-linux-$A.tar.xz" | head -1)
-  curl -fsSL --retry 5 "https://nodejs.org/dist/latest-v24.x/$F" -o "$P/tmp/node.tar.xz"
+  # .tar.gz, not .tar.xz: the Altare build box has no xz.
+  F=$(curl -fsSL --retry 5 https://nodejs.org/dist/latest-v24.x/SHASUMS256.txt | grep -o "node-v24[^ ]*-linux-$A.tar.gz" | head -1)
+  [ -n "$F" ] || { log "could not find the Node.js 24 download"; exit 1; }
+  curl -fsSL --retry 5 "https://nodejs.org/dist/latest-v24.x/$F" -o "$P/tmp/node.tar.gz"
   rm -rf "$P/node" && mkdir -p "$P/node"
-  tar -xJf "$P/tmp/node.tar.xz" -C "$P/node" --strip-components=1 && rm -f "$P/tmp/node.tar.xz"
+  tar -xzf "$P/tmp/node.tar.gz" -C "$P/node" --strip-components=1 || { log "could not unpack Node.js"; exit 1; }
+  rm -f "$P/tmp/node.tar.gz"
+  "$P/node/bin/node" -v >/dev/null || { log "Node.js does not run"; exit 1; }
 fi
 export PATH="$P/node/bin:$PATH"
 

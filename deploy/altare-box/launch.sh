@@ -141,10 +141,25 @@ if [ "$WITH_PC" = 1 ]; then
   log "Paperclip: $PC_URL  (add this name in the app's Network -> Domains as HTTPS)"
 fi
 
+# If proot dies hard, the Hermes it ran can be left behind (parent = PID 1) still holding the
+# Webapp port, so the next Hermes can't serve. Stop such leftovers before each start.
+stop_stale_hermes() {
+  local d p ppid
+  for d in /proc/[0-9]*; do
+    p=${d#/proc/}
+    [ "$p" = $$ ] && continue
+    tr '\0' ' ' < "$d/cmdline" 2>/dev/null | grep -q "gateway run --no-supervise" || continue
+    ppid=$(awk '{print $4}' "$d/stat" 2>/dev/null)
+    [ "$ppid" = 1 ] || continue
+    log "stopping leftover Hermes (pid $p)"; kill -KILL "$p" 2>/dev/null
+  done
+  return 0
+}
 CHILD=
 trap 'log "stopping"; for p in "${SIDE[@]}"; do pkill -TERM -P "$p" 2>/dev/null; kill -TERM "$p" 2>/dev/null; done; pkill -f "paperclipai run" 2>/dev/null; [ -n "$CHILD" ] && kill -TERM "$CHILD" 2>/dev/null; wait "$CHILD" 2>/dev/null; exit 0' TERM INT
 delay=2
 while :; do
+  stop_stale_hermes
   rm -f "$DATA"/gateway.pid "$DATA"/gateway.lock "$DATA"/gateway.sock
   log "starting Hermes (Webapp on $HERMES_HOST:$PORT, ${ALTARE_URL:-no public URL})"
   started=$(date +%s)

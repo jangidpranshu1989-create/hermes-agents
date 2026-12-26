@@ -87,6 +87,10 @@ if [ "$WITH_PC" = 1 ]; then
   PC_DOMAIN="${PAPERCLIP_DOMAIN:-$PC_DEFAULT}"; PC_DOMAIN="${PC_DOMAIN#*://}"; PC_DOMAIN="${PC_DOMAIN%%/*}"
   PC_URL="https://$PC_DOMAIN"
   mkdir -p "$PC_DATA" "$P/tmp"
+  # Common other names for the provider keys OpenCode reads.
+  [ -z "${NVIDIA_API_KEY:-}" ] && [ -n "${NVIDIA_NIM_API_KEY:-${NIM_API_KEY:-}}" ] && export NVIDIA_API_KEY="${NVIDIA_NIM_API_KEY:-$NIM_API_KEY}"
+  [ -z "${GEMINI_API_KEY:-}" ] && [ -n "${GOOGLE_API_KEY:-}" ] && export GEMINI_API_KEY="$GOOGLE_API_KEY"
+  pc_providers() { local k o=""; for k in NVIDIA_API_KEY GROQ_API_KEY GEMINI_API_KEY GOOGLE_GENERATIVE_AI_API_KEY OPENROUTER_API_KEY DEEPSEEK_API_KEY MISTRAL_API_KEY CEREBRAS_API_KEY TOGETHER_API_KEY XAI_API_KEY OPENAI_API_KEY ANTHROPIC_API_KEY; do [ -n "${!k:-}" ] && o="$o ${k%_API_KEY}"; done; echo "${o:- none}"; }
   pc_env() {
     env PATH="$P/node/bin:$PATH" HOME="$PC_DATA/home" TMPDIR="$P/tmp" PAPERCLIP_HOME="$PC_DATA" \
       NODE_OPTIONS="--max-old-space-size=${PAPERCLIP_NODE_MB:-1536}" \
@@ -154,6 +158,7 @@ if [ "$WITH_PC" = 1 ]; then
   SIDE+=($!)
   if [ "$HERMES_ON" = 1 ]; then log "Paperclip: $PC_URL  (add this name in the app's Network -> Domains as HTTPS)"
   else log "Paperclip: $PC_URL  (Hermes is off; Paperclip uses the app's own address)"; fi
+  log "AI keys found for:$(pc_providers)  (set e.g. NVIDIA_API_KEY, GROQ_API_KEY, GEMINI_API_KEY in Settings -> Variables)"
 fi
 
 # If proot dies hard, the Hermes it ran can be left behind (parent = PID 1) still holding the

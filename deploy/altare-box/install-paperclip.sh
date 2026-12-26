@@ -50,5 +50,10 @@ if [ ! -f "$P/.scripts-$VER" ]; then
   done
   touch "$P/.scripts-$VER"
 fi
+# OpenCode comes with Paperclip but is not on PATH after a global install. Paperclip's
+# OpenCode agents run `opencode`, and OpenCode brings NVIDIA NIM, Groq, Gemini, OpenRouter,
+# DeepSeek, Mistral and more: each shows up once its API key variable is set.
+OC="$PK/node_modules/opencode-ai/bin/opencode.exe"
+if [ -x "$OC" ]; then ln -sf "$OC" "$P/node/bin/opencode"; else log "warning: OpenCode missing"; fi
 rm -rf "$P/tmp"/* 2>/dev/null || true
-log "ready: Paperclip $(paperclipai --version 2>/dev/null || echo '?'), Node $(node -v)"
+log "ready: Paperclip $(paperclipai --version 2>/dev/null || echo '?'), Node $(node -v), OpenCode $(opencode --version 2>/dev/null || echo missing)"

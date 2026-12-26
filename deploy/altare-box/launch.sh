@@ -107,8 +107,10 @@ if [ "$WITH_PC" = 1 ]; then
     if [ -n "$link" ]; then
       printf '%s\n' "$link" > "$PC_DATA/first-admin-invite.txt"
       log "PAPERCLIP FIRST ADMIN LINK (open once, create your account): $link"
-    else
+    elif printf '%s' "$out" | grep -qi "already"; then
       log "Paperclip admin already set up: $PC_URL"
+    else
+      log "Paperclip admin link not created; bootstrap said: $(printf '%s' "$out" | tail -5 | tr '\n' ' ')"
     fi ) &
   SIDE+=($!)
   log "Paperclip: $PC_URL  (add this name in the app's Network -> Domains as HTTPS)"

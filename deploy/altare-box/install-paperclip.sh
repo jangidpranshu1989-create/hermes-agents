@@ -25,14 +25,19 @@ export PATH="$P/node/bin:$PATH"
 PK="$P/node/lib/node_modules/paperclipai"
 if [ "$(node -p "try{require('$PK/package.json').version}catch(e){''}" 2>/dev/null)" != "$VER" ]; then
   log "installing paperclipai@$VER (about 1 GB, a few minutes)"
-  npm i -g "paperclipai@$VER" --no-fund --no-audit --loglevel=error
-  # Some npm versions leave empty package folders or skip install scripts; repair both.
+  # No compiler in the box: install without scripts, then run only the scripts Paperclip needs.
+  # cpu-features and ssh2's native speed-up need a C compiler; ssh2 works without them.
+  npm i -g "paperclipai@$VER" --ignore-scripts --no-fund --no-audit --loglevel=error
+  # Some npm versions leave empty package folders; repair them.
   if [ -n "$(find "$PK/node_modules" -mindepth 1 -maxdepth 2 -type d -empty -print -quit)" ]; then
     find "$PK/node_modules" -mindepth 1 -maxdepth 2 -type d -empty -delete
-    (cd "$PK" && npm install --omit=dev --no-fund --no-audit --no-save --loglevel=error)
+    (cd "$PK" && npm install --omit=dev --ignore-scripts --no-fund --no-audit --no-save --loglevel=error)
   fi
-  (cd "$PK/node_modules/@embedded-postgres/linux-$A" && node scripts/hydrate-symlinks.js) || true
-  (cd "$PK/node_modules/@paperclipai/server" && node scripts/install-copilot-assets.mjs) >/dev/null 2>&1 || true
+  for pkg in esbuild protobufjs opencode-ai "@embedded-postgres/linux-$A" @paperclipai/server; do
+    (cd "$PK" && npm rebuild "$pkg" --foreground-scripts --loglevel=error >/dev/null 2>&1) \
+      || log "warning: setup script for $pkg failed"
+  done
+  [ -x "$P/node/bin/paperclipai" ] || { log "paperclipai command missing after install"; exit 1; }
   npm cache clean --force >/dev/null 2>&1 || true
 fi
 rm -rf "$P/tmp"/* 2>/dev/null || true

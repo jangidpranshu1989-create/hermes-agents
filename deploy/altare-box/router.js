@@ -16,7 +16,9 @@ function hostOf(req) {
   const h = String(req.headers["x-forwarded-host"] || req.headers.host || "").split(",")[0].trim().toLowerCase();
   return h.replace(/:\d+$/, "");
 }
+const ALL_PAPERCLIP = process.env.ROUTE_ALL_TO_PAPERCLIP === "1";
 function isPaperclip(req) {
+  if (ALL_PAPERCLIP) return true;
   const h = hostOf(req);
   if (PC_DOMAIN && h === PC_DOMAIN) return true;
   return h.startsWith("paperclip");
@@ -83,5 +85,7 @@ server.on("upgrade", (req, socket, head) => {
 server.keepAliveTimeout = 65000;
 server.headersTimeout = 70000;
 server.listen(PORT, "0.0.0.0", () => {
-  console.log(`[router] :${PORT}  ${PC_DOMAIN || "paperclip*"} -> Paperclip :${PAPERCLIP_PORT}, other names -> Hermes :${HERMES_PORT}`);
+  console.log(ALL_PAPERCLIP
+    ? `[router] :${PORT}  all names -> Paperclip :${PAPERCLIP_PORT} (Hermes off)`
+    : `[router] :${PORT}  ${PC_DOMAIN || "paperclip*"} -> Paperclip :${PAPERCLIP_PORT}, other names -> Hermes :${HERMES_PORT}`);
 });

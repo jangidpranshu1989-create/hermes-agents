@@ -8,19 +8,27 @@ PORT="${PORT:-${SERVER_PORT:-9120}}"
 # port and sends the Paperclip name to Paperclip and every other name to Hermes.
 P="$H/.paperclip-altare"; PC_DATA="$H/paperclip-data"
 PUBLIC_PORT="$PORT"; HERMES_HOST=0.0.0.0; WITH_PC=0
+# Hermes is off by default: the app runs only Paperclip. HERMES_ENABLED=1 runs Hermes too.
+HERMES_ON="${HERMES_ENABLED:-0}"
+log() { echo "[hermes-altare] $(date -u +%H:%M:%S) $*"; }
 if [ "${PAPERCLIP_ENABLED:-1}" != 0 ] && [ -x "$P/node/bin/node" ] && [ -x "$P/node/bin/paperclipai" ]; then
   WITH_PC=1; HERMES_HOST=127.0.0.1; PORT="${HERMES_INTERNAL_PORT:-9121}"
 fi
-log() { echo "[hermes-altare] $(date -u +%H:%M:%S) $*"; }
-mkdir -p "$DATA/home" "$R/tmp" "$R/guest-tmp"
+if [ "$HERMES_ON" != 1 ] && [ "$WITH_PC" != 1 ]; then
+  log "ERROR: Hermes is off and Paperclip is not installed. Redeploy so the install step runs, or set HERMES_ENABLED=1."
+  sleep 30; exit 1
+fi
+[ "$HERMES_ON" = 1 ] && mkdir -p "$DATA/home" "$R/tmp" "$R/guest-tmp"
 
 trim() { local s="$1"; s="${s#"${s%%[![:space:]]*}"}"; printf '%s' "${s%"${s##*[![:space:]]}"}"; }
 USER_NAME="$(trim "${HERMES_USER:-${HERMES_USERNAME:-admin}}")"
 PASS="$(trim "${HERMES_PASSWORD:-}")"
-if [ -z "$PASS" ]; then log "ERROR: set HERMES_PASSWORD in the app's variables"; sleep 30; exit 1; fi
-# A fixed sign-in secret, kept in the data folder, so browser sessions survive restarts.
-[ -s "$DATA/.dashboard-secret" ] || head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n' > "$DATA/.dashboard-secret"
-SECRET="${HERMES_SECRET:-$(cat "$DATA/.dashboard-secret")}"
+if [ "$HERMES_ON" = 1 ]; then
+  if [ -z "$PASS" ]; then log "ERROR: set HERMES_PASSWORD in the app's variables"; sleep 30; exit 1; fi
+  # A fixed sign-in secret, kept in the data folder, so browser sessions survive restarts.
+  [ -s "$DATA/.dashboard-secret" ] || head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n' > "$DATA/.dashboard-secret"
+  SECRET="${HERMES_SECRET:-$(cat "$DATA/.dashboard-secret")}"
+fi
 
 guest() {
   PROOT_TMP_DIR="$R/tmp" "$R/bin/proot" -r "$R/rootfs" \
@@ -38,25 +46,28 @@ guest() {
 }
 # Anything other than the gateway start runs the Hermes CLI in the image, e.g. `hermes chat -q hi`.
 case "${1:-gateway}" in gateway) ;; *) exec_cli=1 ;; esac
+if [ "${exec_cli:-0}" = 1 ] && [ "$HERMES_ON" != 1 ]; then echo "Hermes is off in this app (set HERMES_ENABLED=1 to use it)." >&2; exit 1; fi
 if [ "${exec_cli:-0}" = 1 ]; then guest /opt/hermes/.venv/bin/hermes "$@"; exit $?; fi
 cfg() { guest /opt/hermes/.venv/bin/hermes config set "$@" >/dev/null 2>&1 || log "config set $1 failed"; }
 
-[ -f "$DATA/config.yaml" ] || cp "$R/rootfs/opt/hermes/cli-config.yaml.example" "$DATA/config.yaml"
-cfg webapp.enabled true
-# The Webapp's own sign-in (stored in the data folder), from HERMES_USERNAME / HERMES_PASSWORD.
-printf '%s\n' "$PASS" | guest /opt/hermes/.venv/bin/hermes webapp password --username "$USER_NAME" --password-stdin >/dev/null 2>&1 \
-  && log "Webapp sign-in set for user $USER_NAME" || log "setting the Webapp password failed"
-cfg webapp.host "$HERMES_HOST"
-cfg webapp.port "$PORT"
-[ -n "${ALTARE_URL:-}" ] && cfg webapp.public_url "$ALTARE_URL"
-if [ -n "${GROQ_API_KEY:-}" ]; then
-  cfg providers.groq.api https://api.groq.com/openai/v1
-  cfg providers.groq.key_env GROQ_API_KEY
-  cfg model.provider custom:groq
-  cfg model.default "${GROQ_MODEL:-openai/gpt-oss-120b}"
+if [ "$HERMES_ON" = 1 ]; then
+  [ -f "$DATA/config.yaml" ] || cp "$R/rootfs/opt/hermes/cli-config.yaml.example" "$DATA/config.yaml"
+  cfg webapp.enabled true
+  # The Webapp's own sign-in (stored in the data folder), from HERMES_USERNAME / HERMES_PASSWORD.
+  printf '%s\n' "$PASS" | guest /opt/hermes/.venv/bin/hermes webapp password --username "$USER_NAME" --password-stdin >/dev/null 2>&1 \
+    && log "Webapp sign-in set for user $USER_NAME" || log "setting the Webapp password failed"
+  cfg webapp.host "$HERMES_HOST"
+  cfg webapp.port "$PORT"
+  [ -n "${ALTARE_URL:-}" ] && cfg webapp.public_url "$ALTARE_URL"
+  if [ -n "${GROQ_API_KEY:-}" ]; then
+    cfg providers.groq.api https://api.groq.com/openai/v1
+    cfg providers.groq.key_env GROQ_API_KEY
+    cfg model.provider custom:groq
+    cfg model.default "${GROQ_MODEL:-openai/gpt-oss-120b}"
+  fi
+  [ -n "${HERMES_MODEL_PROVIDER:-}" ] && cfg model.provider "$HERMES_MODEL_PROVIDER"
+  [ -n "${HERMES_MODEL:-}" ] && cfg model.default "$HERMES_MODEL"
 fi
-[ -n "${HERMES_MODEL_PROVIDER:-}" ] && cfg model.provider "$HERMES_MODEL_PROVIDER"
-[ -n "${HERMES_MODEL:-}" ] && cfg model.default "$HERMES_MODEL"
 
 # Keeps one background service running: restarts it with a growing pause if it stops.
 keep() {
@@ -70,8 +81,10 @@ keep() {
 }
 SIDE=()
 if [ "$WITH_PC" = 1 ]; then
-  A_HOST="${ALTARE_URL#*://}"; A_HOST="${A_HOST%%/*}"
-  PC_DOMAIN="${PAPERCLIP_DOMAIN:-paperclip-${A_HOST}}"; PC_DOMAIN="${PC_DOMAIN#*://}"; PC_DOMAIN="${PC_DOMAIN%%/*}"
+  A_HOST="${ALTARE_URL:-https://hermes-agents.go.altare.global}"; A_HOST="${A_HOST#*://}"; A_HOST="${A_HOST%%/*}"
+  # Paperclip only: it takes the app's own name. With Hermes on, it gets its own paperclip-* name.
+  if [ "$HERMES_ON" = 1 ]; then PC_DEFAULT="paperclip-${A_HOST}"; else PC_DEFAULT="$A_HOST"; fi
+  PC_DOMAIN="${PAPERCLIP_DOMAIN:-$PC_DEFAULT}"; PC_DOMAIN="${PC_DOMAIN#*://}"; PC_DOMAIN="${PC_DOMAIN%%/*}"
   PC_URL="https://$PC_DOMAIN"
   mkdir -p "$PC_DATA" "$P/tmp"
   pc_env() {
@@ -121,6 +134,7 @@ if [ "$WITH_PC" = 1 ]; then
   SIDE+=($!)
   ( keep router env PATH="$P/node/bin:$PATH" ROUTER_PORT="$PUBLIC_PORT" HERMES_INTERNAL_PORT="$PORT" \
       PAPERCLIP_INTERNAL_PORT="${PAPERCLIP_INTERNAL_PORT:-3100}" PAPERCLIP_DOMAIN="$PC_DOMAIN" \
+      ROUTE_ALL_TO_PAPERCLIP="$([ "$HERMES_ON" = 1 ] && echo 0 || echo 1)" \
       "$P/node/bin/node" "$H/deploy/altare-box/router.js" ) &
   SIDE+=($!)
   # First boot: no admin yet, so print a one-time sign-up link for you (shown in the app's console).
@@ -138,7 +152,8 @@ if [ "$WITH_PC" = 1 ]; then
       log "Paperclip admin link not created; bootstrap said: $(printf '%s' "$out" | tail -5 | tr '\n' ' ')"
     fi ) &
   SIDE+=($!)
-  log "Paperclip: $PC_URL  (add this name in the app's Network -> Domains as HTTPS)"
+  if [ "$HERMES_ON" = 1 ]; then log "Paperclip: $PC_URL  (add this name in the app's Network -> Domains as HTTPS)"
+  else log "Paperclip: $PC_URL  (Hermes is off; Paperclip uses the app's own address)"; fi
 fi
 
 # If proot dies hard, the Hermes it ran can be left behind (parent = PID 1) still holding the
@@ -157,6 +172,10 @@ stop_stale_hermes() {
 }
 CHILD=
 trap 'log "stopping"; for p in "${SIDE[@]}"; do pkill -TERM -P "$p" 2>/dev/null; kill -TERM "$p" 2>/dev/null; done; pkill -f "paperclipai run" 2>/dev/null; [ -n "$CHILD" ] && kill -TERM "$CHILD" 2>/dev/null; wait "$CHILD" 2>/dev/null; exit 0' TERM INT
+if [ "$HERMES_ON" != 1 ]; then
+  # Only Paperclip: the background loops above keep it and the router running.
+  while :; do wait; sleep 1; done
+fi
 delay=2
 while :; do
   stop_stale_hermes

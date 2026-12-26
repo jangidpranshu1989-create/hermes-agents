@@ -1,3 +1,15 @@
+# Paperclip on Altare App Hosting (free, always on, fixed URL)
+
+**Now: the app runs only Paperclip** at `https://hermes-agents.go.altare.global` (the app's own
+address, no extra domain needed). Hermes is off by default; set the app variable
+`HERMES_ENABLED=1` to bring it back (the old two-app setup described below).
+
+Paperclip-only install skips the Hermes image (and deletes `.hermes-altare/rootfs` to free about
+4 GB); `hermes-data` is kept. First start: find `PAPERCLIP FIRST ADMIN LINK` in the console log,
+open it once and create your account. Paperclip-only needs no `HERMES_PASSWORD`.
+
+---
+
 # Hermes Agent on Altare App Hosting (free, always on, fixed URL)
 
 The Altare app "Hermes agents" deploys this repo's `main` branch. Its install
